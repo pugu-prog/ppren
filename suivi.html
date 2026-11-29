@@ -446,6 +446,23 @@ function App() {
   // laafend, nach net fäerdeg Bewertung.
   const bewertungFuer = (periode) => bewertungen.find((b) => b.Periode === periode && b.Status === "Finalisiert");
   const entworfFuer = (periode) => bewertungen.find((b) => b.Periode === periode && b.Status !== "Finalisiert");
+  // 29.11.2026: Deeler vun engem Entworf, déi de Prof eenzel siichtbar gemaach huet (z.B. Projektplang).
+  // De Schüler kritt vum Backend schonn nëmmen dës Deeler (Status "Teilweis"); fir de Prof gëtt hei selwecht gefiltert.
+  const teilFuer = (periode) => {
+    const e = entworfFuer(periode);
+    if (!e) return null;
+    const sichtbar = sicherJson(e["Sichtbar fir Schüler (JSON)"], []);
+    if (!Array.isArray(sichtbar) || sichtbar.length === 0) return null;
+    const kat = sicherJson(e["Kategorien (JSON)"], []).filter((k) => sichtbar.includes(String(k.name || "").split(" — ")[0]));
+    if (kat.length === 0) return null;
+    const gb = sicherJson(e["Gruppenbemerkungen (JSON)"], []).filter((g) => sichtbar.includes(String(g.titel)));
+    return {
+      ...e, Status: "Teilweis", Note: "", Kommentar: "",
+      Punkte: kat.reduce((x, k) => x + (Number(k.punkte) || 0), 0),
+      Max: kat.reduce((x, k) => x + (Number(k.max) || 0), 0),
+      "Kategorien (JSON)": JSON.stringify(kat), "Gruppenbemerkungen (JSON)": JSON.stringify(gb), "Allgemeine Remarquen (JSON)": "{}",
+    };
+  };
   const planDetails = projekt ? sicherJson(projekt["Projektplan-Details (JSON)"], null) : null;
 
   // Ofgeschloss Wochen ouni iergendeen Eintrag (och nach keen automatesche
@@ -960,7 +977,9 @@ function App() {
 
             {/* ===== Bewertungsperioden — onofhängeg vum Projektplang-Status ===== */}
             {perioden.map((periode) => {
-              const b = bewertungFuer(periode);
+              const bFinal = bewertungFuer(periode);
+              const teil = bFinal ? null : teilFuer(periode);
+              const b = bFinal || teil;
               const prozent = b ? Math.round((Number(b.Note) / 60) * 100) : 0;
               const kategorien = b ? sicherJson(b["Kategorien (JSON)"], []) : [];
               const gruppenBemerkungen = b ? sicherJson(b["Gruppenbemerkungen (JSON)"], []) : [];
@@ -980,7 +999,8 @@ function App() {
                   <div className="periode-head">
                     <h2 className="periode-h2">Bewertung &amp; Kommentar</h2>
                     {!b && <span className="pill pill-offen">Nach net bewäert</span>}
-                    {b && <span className="pill pill-fertig">Note {b.Note} / 60</span>}
+                    {bFinal && <span className="pill pill-fertig">Note {b.Note} / 60</span>}
+                    {teil && <span className="pill pill-offen">Teilbewertung</span>}
                   </div>
 
                   {!b && <p className="notice">
@@ -1025,10 +1045,14 @@ function App() {
                     );
                   })()}
 
+                  {teil && <p className="notice">
+                    📌 Teilbewertung (Zwischenstand): {istSchueler ? "die übrigen Teile dieser Periode folgen" : "nur diese Teile sieht der Schüler schon — der Rest bleibt Entwurf bis zum Validieren"}.
+                  </p>}
+
                   {b && (
                     <>
-                      <Fortschrittsbar prozent={prozent} farbe={prozent >= 50 ? "#00A94F" : "#c0392b"} />
-                      <p className="punkte-summe">Gesamt: {b.Punkte} / {b.Max} Punkte</p>
+                      {bFinal && <Fortschrittsbar prozent={prozent} farbe={prozent >= 50 ? "#00A94F" : "#c0392b"} />}
+                      {bFinal && <p className="punkte-summe">Gesamt: {b.Punkte} / {b.Max} Punkte</p>}
 
                       {Object.keys(gruppiert).map((gruppe) => {
                         const items = gruppiert[gruppe];

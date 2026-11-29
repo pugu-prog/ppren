@@ -466,6 +466,8 @@ function App() {
   const [syncError, setSyncError] = useState(null);
   const [docUrl, setDocUrl] = useState(null);
   const [toast, setToast] = useState(null);
+  // 29.11.2026: Gruppentitelen, déi de Schüler schonn virun der Validéierung gesäit (z.B. Planung / Projektplang).
+  const [sichtbarGruppen, setSichtbarGruppen] = useState([]);
   const [finalisiert, setFinalisiert] = useState(false);
   const [entworfGespäichert, setEntworfGespäichert] = useState(false);
   const [pruefeLaden, setPruefeLaden] = useState(false);
@@ -489,6 +491,7 @@ function App() {
     setKommentar("");
     setFinalisiert(false);
     setEntworfGespäichert(false);
+    setSichtbarGruppen([]);
     setFgInfo(null);
     setZpInfo(null);
     setKiPlangInfo(null);
@@ -509,6 +512,7 @@ function App() {
     setKommentar("");
     setFinalisiert(false);
     setEntworfGespäichert(false);
+    setSichtbarGruppen([]);
 
     const schuelerName = SCHUELER.find((x) => x.id === schuelerId)?.name;
     if (!schuelerName || !p) return;
@@ -527,6 +531,49 @@ function App() {
           setEntworfGespäichert(true);
           // Nëmmen de Kommentar (z.B. d'Bemerkung aus de Gespréicher, automatesch an den Entworf iwwerholl) gëtt gelueden.
           if (bestehend.Kommentar) setKommentar(String(bestehend.Kommentar));
+          // 29.11.2026: de gespäicherten Entworf gëtt elo an d'Felder geluede (Punkten, Detail,
+          // Gruppen-Remarquen, allgemeng Remarquen, Siichtbarkeet). Automatesch Wäerter
+          // (Wochenberichter, Ziel-Iwwerpréiwungen, Fachgespréich) ginn duerno wéi gewinnt driwwer geluecht.
+          const sJ = (t, f) => { try { const v = JSON.parse(t || ""); return v == null ? f : v; } catch (e) { return f; } };
+          const eKat = sJ(bestehend["Kategorien (JSON)"], []);
+          const eGb = sJ(bestehend["Gruppenbemerkungen (JSON)"], []);
+          const eAllg = sJ(bestehend["Allgemeine Remarquen (JSON)"], {});
+          const eSicht = sJ(bestehend["Sichtbar fir Schüler (JSON)"], []);
+          setSichtbarGruppen(Array.isArray(eSicht) ? eSicht.map(String) : []);
+          const wertStr = (v) => (v === "" || v === null || v === undefined ? "" : String(v));
+          setKategorien((ks) => ks.map((k) => {
+            const tr = (Array.isArray(eKat) ? eKat : []).find((x) => x.name === `${k.gruppe} — ${k.name}`);
+            if (!tr) return k;
+            const neu = { ...k, punkte: wertStr(tr.punkte) };
+            if (Array.isArray(k.detail) && Array.isArray(tr.detail)) {
+              neu.detail = k.detail.map((d) => {
+                const td = tr.detail.find((x) => x.name === d.name);
+                return td ? { ...d, wert: wertStr(td.punkte) } : d;
+              });
+              neu.offen = true;
+            }
+            return neu;
+          }));
+          setGruppenState((gs) => {
+            const n = { ...gs };
+            (s[p]?.gruppen || []).forEach((g) => {
+              const tb = (Array.isArray(eGb) ? eGb : []).find((x) => x.titel === g.titel);
+              if (!tb) return;
+              const auswahl = {};
+              vorlageFuerGrupp(g).forEach((it) => {
+                if ((tb.positiv || []).includes(it.positiv)) auswahl[it.thema] = "pos";
+                else if ((tb.negativ || []).includes(it.negativ)) auswahl[it.thema] = "neg";
+              });
+              n[g.titel] = { auswahl, kommentar: tb.kommentar || "" };
+            });
+            return n;
+          });
+          const aAuswahl = {};
+          ALLGEMEINE_REMARKEN.forEach((it) => {
+            if ((eAllg.positiv || []).includes(it.positiv)) aAuswahl[it.thema] = "pos";
+            else if ((eAllg.negativ || []).includes(it.negativ)) aAuswahl[it.thema] = "neg";
+          });
+          setAllgemeinAuswahl(aAuswahl);
         }
       }
       // Bewäert = Punkten; Verpasst a guer net ofginn = 0 vu 5; Entschëllegt a Vakanzwochen zielen net.
@@ -729,7 +776,10 @@ function App() {
 
   const canSubmit = schuelerId && periode && kategorien.every((k) => k.punkte !== "") && wbPunkte !== "";
 
-  const absenden = async (finalisieren) => {
+  // E Entworf kann och mat eidele Felder gespäichert ginn (eidel bleift eidel); Validéieren brauch alles.
+  const canDraft = !!(schuelerId && periode);
+
+  const absenden = async (finalisieren, sichtbarNei) => {
     setSyncing(true);
     setSyncError(null);
     try {
@@ -752,8 +802,8 @@ function App() {
         klasse: currentSchueler.klasse,
         periode,
         kategorien: kategorien.map((k) => ({
-          name: `${k.gruppe} — ${k.name}`, punkte: Number(k.punkte) || 0, max: k.max,
-          ...(detailAktiv(k) ? { detail: k.detail.map((d) => ({ name: d.name, punkte: Number(d.wert) || 0, max: d.max })) } : {}),
+          name: `${k.gruppe} — ${k.name}`, punkte: k.punkte === "" ? "" : (Number(k.punkte) || 0), max: k.max,
+          ...(detailAktiv(k) ? { detail: k.detail.map((d) => ({ name: d.name, punkte: d.wert === "" ? "" : (Number(d.wert) || 0), max: d.max })) } : {}),
         })),
         gruppenBemerkungen,
         allgemeinPositiv: allgemeinPositivListe,
@@ -764,6 +814,7 @@ function App() {
         noteBerechnet: note,
         kommentar,
         finalisiert: !!finalisieren,
+        sichtbarGruppen: Array.isArray(sichtbarNei) ? sichtbarNei : sichtbarGruppen,
       };
       const res = await fetch(WEB_APP_URL, {
         method: "POST",
@@ -782,7 +833,11 @@ function App() {
         setToast("✅ Bewertung validéiert an an de Suivi vum Schüler geschriwwen.");
       } else {
         setEntworfGespäichert(true);
-        setToast("💾 Entworf gespäichert — nach NET am Suivi vum Schüler (just fir Iech sichtbar).");
+        const sicht = Array.isArray(sichtbarNei) ? sichtbarNei : sichtbarGruppen;
+        if (Array.isArray(sichtbarNei)) setSichtbarGruppen(sichtbarNei);
+        setToast(sicht.length > 0
+          ? `💾 Entworf gespäichert — fir de Schüler siichtbar: ${sicht.join(", ")}; de Rescht nach net.`
+          : "💾 Entworf gespäichert — nach NET am Suivi vum Schüler (just fir Iech sichtbar).");
       }
     } catch (e) {
       setSyncError("Konnte nicht speichern: " + e.message);
@@ -790,6 +845,20 @@ function App() {
       setSyncing(false);
       setTimeout(() => setToast(null), 3600);
     }
+  };
+
+  const gruppSichtbarUmschalten = (g) => {
+    const ass = sichtbarGruppen.includes(g.titel);
+    if (!ass) {
+      const items = gruppiert[g.titel] || [];
+      if (items.some((k) => k.punkte === "")) {
+        window.alert(`Fir „${g.titel}“ sinn nach net all Punkten agedroen.`);
+        return;
+      }
+      if (!window.confirm(`„${g.titel}“ (Punkten a Remarquen) elo fir ${vornameSchueler() || "de Schüler"} am Suivi siichtbar maachen?\n\nDe Rescht vun der Period bleift Entworf a kann nach geännert ginn.`)) return;
+    }
+    const nei = ass ? sichtbarGruppen.filter((t) => t !== g.titel) : [...sichtbarGruppen, g.titel];
+    absenden(false, nei);
   };
 
   return (
@@ -839,8 +908,8 @@ function App() {
         {def && !finalisiert && entworfGespäichert && !pruefeLaden && (
           <div className="card">
             <p className="notice notice-draft">
-              📝 Fir dës Period existéiert scho e gespäicherte <strong>Entworf</strong> — deen ass nach NET am Suivi vum
-              Schüler ukomm. Dréckt op <strong>„✅ Validéieren“</strong>, soubal alles fäerdeg ass, fir en un de Schüler
+              📝 Fir dës Period existéiert scho e gespäicherte <strong>Entworf</strong> — en ass ënnen an d'Felder geluede.
+              De Schüler gesäit en nach NET{sichtbarGruppen.length > 0 ? ` (ausser: ${sichtbarGruppen.join(", ")})` : ""}. Dréckt op <strong>„✅ Validéieren“</strong>, soubal alles fäerdeg ass, fir en un de Schüler
               weiderzeginn.
             </p>
           </div>
@@ -855,10 +924,16 @@ function App() {
                 <section className="card" key={g.titel}>
                   <div className="card-head-row">
                     <h2>{g.titel}</h2>
+                    <button type="button" className={"btn-gen" + (sichtbarGruppen.includes(g.titel) ? " btn-sichtbar" : "")} disabled={syncing} onClick={() => gruppSichtbarUmschalten(g)}>
+                      {sichtbarGruppen.includes(g.titel) ? "👁 Siichtbar fir de Schüler · verstoppen" : "👁 Fir de Schüler siichtbar maachen"}
+                    </button>
                     {g.typ === "fachgespraech" && (
                       <a className="btn-gen" href="fachgespraech.html" target="_blank">🗣️ Fachgespréich-Tool →</a>
                     )}
                   </div>
+                  {sichtbarGruppen.includes(g.titel) && (
+                    <p className="notice notice-success">👁 Dësen Deel (Punkten a Remarquen) gesäit de Schüler schonn am Suivi, och wann d'Period nach net validéiert ass. Ännerunge ginn no „💾 Entworf späicheren“ direkt fir hien siichtbar.</p>
+                  )}
                   {g.typ === "fachgespraech" && fgInfo && (
                     <p className="notice notice-success">✅ Automatesch iwwerholl aus dem Fachgespréich-Tool ({fgInfo.datum}, Variante {fgInfo.variante}). Bäi Bedarf hei nach upassen.</p>
                   )}
@@ -1055,7 +1130,7 @@ function App() {
             </section>
 
             <div className="actions">
-              <button className="btn btn-ghost" disabled={!canSubmit || syncing} onClick={() => absenden(false)}>
+              <button className="btn btn-ghost" disabled={!canDraft || syncing} onClick={() => absenden(false)}>
                 {syncing ? "Speichert…" : "💾 Entworf späicheren (nach net am Suivi)"}
               </button>
               <button className="btn btn-primary" disabled={!canSubmit || syncing} onClick={() => absenden(true)}>
@@ -1131,6 +1206,7 @@ body { margin: 0; font-family: -apple-system, "Segoe UI", Inter, Arial, sans-ser
 .remarque-btn:hover:not(.active) { border-color: #b7c6bd; }
 .gruppen-kommentar { margin-top: 10px; font-size: 12.5px; }
 .kommentar-gen-row { margin-top: 12px; }
+.btn-gen.btn-sichtbar { color: #fff; background: #4576B5; border-color: #4576B5; }
 .btn-gen { font-size: 11.5px; font-weight: 700; color: #00A94F; background: #eef3ef; border: 1px solid #c9d5cd; padding: 6px 12px; border-radius: 7px; cursor: pointer; }
 .btn-gen:hover { background: #e3ece5; }
 .summary-card { background: #eef3ef; }
