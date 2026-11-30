@@ -1009,41 +1009,6 @@ function App() {
                       : "Fir dës Period läit nach keng Bewertung vir. Hei gesäis de, wat bewäert gëtt."}
                   </p>}
 
-                  {!b && (() => {
-                    const struktur = (istGSE2
-                      ? (rasterVunBackend?.["2GSE"] || STRUKTUR_2GSE_FALLBACK)
-                      : (rasterVunBackend?.["1GSE"] || STRUKTUR_1GSE_FALLBACK))[periode];
-                    if (!struktur) return null;
-                    const gruppen = [...(struktur.gruppen || [])];
-                    if (struktur.wochenberichte && struktur.wochenberichte.max > 0) {
-                      gruppen.unshift({ titel: "Wochenberichte", items: [{ name: struktur.wochenberichte.label || "Wochenberichte", max: struktur.wochenberichte.max, indikatoren: "Zusammenfassung 2P; Bewertung des Fortschritts 1,5P; Anhänge 1P; Grammatik 0,5P (pro Bericht)" }] });
-                    }
-                    const total = gruppen.reduce((s, g) => s + (g.items || []).reduce((t, i) => t + (Number(i.max) || 0), 0), 0);
-                    return (
-                      <div className="raster-leer">
-                        <p className="punkte-summe">Gesamt: – / {struktur.offizielleSkala || total} Punkte</p>
-                        {gruppen.map((g) => {
-                          const gMax = (g.items || []).reduce((t, i) => t + (Number(i.max) || 0), 0);
-                          return (
-                            <div className="gruppe-block" key={g.titel}>
-                              <div className="gruppe-head">
-                                <span className="gruppe-name">{g.titel}</span>
-                                <span className="gruppe-punkte">– / {gMax}</span>
-                              </div>
-                              <ul className="positionen-liste">
-                                {(g.items || []).map((i, idx) => (
-                                  <li key={idx}>
-                                    {i.name}: <strong>– / {i.max}</strong>
-                                    {i.indikatoren && <span className="raster-indikatoren">{i.indikatoren}</span>}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
 
                   {teil && <p className="notice">
                     📌 Teilbewertung (Zwischenstand): {istSchueler ? "die übrigen Teile dieser Periode folgen" : "nur diese Teile sieht der Schüler schon — der Rest bleibt Entwurf bis zum Validieren"}.
@@ -1119,6 +1084,43 @@ function App() {
                       )}
                     </>
                   )}
+
+                  {(!b || teil) && (() => {
+                    const struktur = (istGSE2
+                      ? (rasterVunBackend?.["2GSE"] || STRUKTUR_2GSE_FALLBACK)
+                      : (rasterVunBackend?.["1GSE"] || STRUKTUR_1GSE_FALLBACK))[periode];
+                    if (!struktur) return null;
+                    const sichtbarTeil = teil ? sicherJson(teil["Sichtbar fir Schüler (JSON)"], []) : [];
+                    const gruppen = [...(struktur.gruppen || [])].filter((g) => !sichtbarTeil.includes(g.titel));
+                    if (struktur.wochenberichte && struktur.wochenberichte.max > 0) {
+                      gruppen.unshift({ titel: "Wochenberichte", items: [{ name: struktur.wochenberichte.label || "Wochenberichte", max: struktur.wochenberichte.max, indikatoren: "Zusammenfassung 2P; Bewertung des Fortschritts 1,5P; Anhänge 1P; Grammatik 0,5P (pro Bericht)" }] });
+                    }
+                    const total = gruppen.reduce((s, g) => s + (g.items || []).reduce((t, i) => t + (Number(i.max) || 0), 0), 0);
+                    return (
+                      <div className="raster-leer">
+                        {teil ? <p className="punkte-summe">Noch nicht bewertet (folgt mit der Validierung):</p> : <p className="punkte-summe">Gesamt: – / {struktur.offizielleSkala || total} Punkte</p>}
+                        {gruppen.map((g) => {
+                          const gMax = (g.items || []).reduce((t, i) => t + (Number(i.max) || 0), 0);
+                          return (
+                            <div className="gruppe-block" key={g.titel}>
+                              <div className="gruppe-head">
+                                <span className="gruppe-name">{g.titel}</span>
+                                <span className="gruppe-punkte">– / {gMax}</span>
+                              </div>
+                              <ul className="positionen-liste">
+                                {(g.items || []).map((i, idx) => (
+                                  <li key={idx}>
+                                    {i.name}: <strong>– / {i.max}</strong>
+                                    {i.indikatoren && <span className="raster-indikatoren">{i.indikatoren}</span>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </section>
               );
             })}
