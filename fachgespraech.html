@@ -102,6 +102,7 @@ function App() {
   const [reflexionAktiv, setReflexionAktiv] = useState(false);
   const [reflexionPunkte, setReflexionPunkte] = useState("");
   const [notiz, setNotiz] = useState("");
+  const [sichtbar, setSichtbar] = useState(false);
   const [bisherig, setBisherig] = useState([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -122,6 +123,13 @@ function App() {
       .finally(() => setLoading(false));
   };
   useEffect(() => { if (schuelerId) lade(); }, [schuelerId]);
+
+  // Kommentar a Fräigab, déi scho fir dës Period gespäichert sinn (z.B. aus der Bewertung), virausfëllen.
+  useEffect(() => {
+    const lescht = bisherig.filter((f) => f.Periode === periode).pop();
+    setNotiz(lescht ? String(lescht.Bericht || lescht.Notiz || "") : "");
+    setSichtbar(!!lescht && lescht.Sichtbar === "Jo");
+  }, [periode, bisherig]);
 
   const varianteWaehlen = (v) => {
     setVariante(v);
@@ -211,17 +219,17 @@ function App() {
           periode, datum, variante,
           froen: froen.map(({ frage, punkte, max }) => ({ frage, punkte: Number(punkte) || 0, max })),
           reflexionAktiv, reflexionPunkte,
-          notiz,
+          bericht: notiz, sichtbar,
         }),
       });
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || "Onbekannte Feeler");
       setToast("Fachgespréich gespäichert.");
       setFroen(leerFroen(variante, reflexionAktiv));
-      setNotiz("");
       lade();
     } catch (e) {
-      setError("Konnte net späicheren: " + e.message);
+      setError("⚠️ NET GESPÄICHERT: " + e.message + " — Deng Aginn steet nach hei op der Säit.");
+      if (window.ppRenSessiounPreiwen) window.ppRenSessiounPreiwen(true);
     } finally {
       setSyncing(false);
       setTimeout(() => setToast(null), 3000);
@@ -317,8 +325,13 @@ function App() {
             </section>
 
             <section className="card">
-              <h2>6. Notiz (optional)</h2>
-              <textarea className="textarea" rows={3} placeholder="Zousätzlech Bemierkungen..." value={notiz} onChange={(e) => setNotiz(e.target.value)} />
+              <h2>6. Kommentar zum Fachgespräch</h2>
+              <textarea className="textarea" rows={6} maxLength={4000} placeholder="Kommentar zum Fachgespräch…" value={notiz} onChange={(e) => setNotiz(e.target.value)} />
+              <label className="toggle-row" style={{ marginTop: 8 }}>
+                <input type="checkbox" checked={sichtbar} onChange={(e) => setSichtbar(e.target.checked)} />
+                <span>Fir de Schüler am Suivi fräigi (Kommentar a Punkten vun dësem Gespréich)</span>
+              </label>
+              <p className="hint">Gëtt verschlësselt gespäichert an an d'Bewertung iwwerholl. De Schüler gesäit näischt, bis d'Këscht ugehäkt ass.</p>
             </section>
 
             <section className="card summary-card">
@@ -339,7 +352,7 @@ function App() {
               <section className="card">
                 <h2>Bisherech Fachgespréicher — {currentSchueler.name}{currentSchueler.virnumm ? ` · ${currentSchueler.virnumm}` : ""}</h2>
                 <table className="tabelle">
-                  <thead><tr><th>Datum</th><th>Periode</th><th>Variante</th><th>Punkten</th></tr></thead>
+                  <thead><tr><th>Datum</th><th>Periode</th><th>Variante</th><th>Punkten</th><th>Schüler</th></tr></thead>
                   <tbody>
                     {bisherig.map((f, i) => (
                       <tr key={i}>
@@ -347,6 +360,7 @@ function App() {
                         <td>{f.Periode}</td>
                         <td>{f.Variante}</td>
                         <td>{f.Gesamt}</td>
+                        <td>{f.Sichtbar === "Jo" ? "👁️ siichtbar" : "🔒 privat"}</td>
                       </tr>
                     ))}
                   </tbody>

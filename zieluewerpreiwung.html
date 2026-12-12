@@ -133,6 +133,7 @@ function App() {
     if (!periode || editID) return;
     const bestehend = bisherig.filter((z) => z.Periode === periode).length;
     setTermin(bestehend + 1);
+    setMax({ "Semester 2": "6", "Trimester 2": "6", "Trimester 3": "22" }[periode] || "11");
   }, [periode, bisherig, editID]);
 
   const beaarbechten = (z) => {
@@ -248,7 +249,7 @@ function App() {
                   <input type="number" step="0.5" min="0" max={max || undefined} className="input input-points" value={punkte} onChange={(e) => setPunkte(e.target.value)} />
                 </label>
               </div>
-              <p className="hint">Punkten-Skala pro Termin variéiert je no Period (kuck de Bewertungsbou) — normalerweis ronn 11P, kann awer ugepasst ginn.</p>
+              <p className="hint">Punkten-Skala pro Termin variéiert je no Period (kuck de Bewertungsbou) — Semester 1 an Trimester 1: 11P, Semester 2 an Trimester 2: 6P, Trimester 3: 22P. Kann ugepasst ginn.</p>
             </section>
 
             <section className="card">
