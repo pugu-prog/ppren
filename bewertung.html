@@ -895,6 +895,7 @@ function App() {
     setSyncing(true);
     setSyncError(null);
     try {
+      const fraigi = gespreicher.filter((g) => g.geaennert && g.sichtbar).map((g) => `${g.nr}. Zwischengespräch`);
       await gespreicherSpaicheren();
       const gruppenBemerkungen = (def?.gruppen || []).map((g) => {
         const vorlage = vorlageFuerGrupp(g);
@@ -950,7 +951,9 @@ function App() {
         if (Array.isArray(sichtbarNei)) setSichtbarGruppen(sichtbarNei);
         setToast(sicht.length > 0
           ? `💾 Entworf gespäichert — fir de Schüler siichtbar: ${sicht.join(", ")}; de Rescht nach net.`
-          : "💾 Entworf gespäichert — nach NET am Suivi vum Schüler (just fir Iech sichtbar).");
+          : fraigi.length > 0
+            ? `💾 Gespäichert — fir de Schüler siichtbar: ${fraigi.join(", ")}; d'Bewertung selwer nach net.`
+            : "💾 Entworf gespäichert — d'Bewertung ass nach NET am Suivi vum Schüler.");
       }
     } catch (e) {
       setSyncError("⚠️ NET GESPÄICHERT: " + e.message + " — Deng Aginn steet nach hei op der Säit.");
@@ -984,14 +987,18 @@ function App() {
         <div className="gespreich" key={g.nr}>
           <div className="gespreich-kapp">
             <strong>{g.nr}. Zwischengespräch</strong>
-            <span className="gespreich-status">{g.geaennert ? "✏️ nach net gespäichert" : g.id ? (g.sichtbar ? "👁️ fir de Schüler siichtbar" : "🔒 privat") : "nach net agedroen"}</span>
+            <span className="gespreich-status">{g.geaennert ? "✏️ nach net gespäichert" : g.id ? (g.sichtbar ? "👁️ Kommentar fir de Schüler siichtbar" : "🔒 Kommentar privat") : "nach net agedroen"}</span>
           </div>
           <div className="gespreich-rei">
             <label>Datum <input type="date" className="input" value={g.datum} onChange={(e) => gespreichAenneren(g.nr, "datum", e.target.value)} /></label>
             <label>Punkten <input type="number" min="0" max={g.max} step="0.5" className="input input-points" value={g.punkte} onChange={(e) => gespreichAenneren(g.nr, "punkte", e.target.value)} /> / {g.max}</label>
           </div>
           <textarea className="textarea gruppen-kommentar" rows={g.text ? 8 : 3} maxLength={4000} placeholder={`Kommentar zum ${g.nr}. Zwischengespräch…`} value={g.text} onChange={(e) => gespreichAenneren(g.nr, "text", e.target.value)} />
-          {g.sichtbar && <p className="notice">👁️ Dësen Text ass fir de Schüler fräigi — Ännerunge gesäit hien nom Späicheren direkt.</p>}
+          <label className="gespreich-fraigi">
+            <input type="checkbox" checked={g.sichtbar} disabled={!g.sichtbar && !g.text.trim()} onChange={(e) => gespreichAenneren(g.nr, "sichtbar", e.target.checked)} />
+            Kommentar fir de Schüler am Suivi fräigi
+          </label>
+          {g.sichtbar && <p className="notice">{g.geaennert ? "👁️ Nom Späichere gesäit de Schüler dëse Kommentar a sengem Suivi." : "👁️ De Schüler gesäit dëse Kommentar a sengem Suivi — Ännerunge gesäit hien nom Späicheren direkt."}</p>}
         </div>
       ))}
     </div>
@@ -1358,6 +1365,7 @@ body { margin: 0; font-family: -apple-system, "Segoe UI", Inter, Arial, sans-ser
 .gespreich { border-top: 1px solid #dbe4de; padding: 14px 0 6px; margin-top: 10px; }
 .gespreich-kapp { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .gespreich-status { font-size: 12px; color: #55625a; }
+.gespreich-fraigi { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .gespreich-rei { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12.5px; }
 .gespreich-rei label { display: inline-flex; align-items: center; gap: 6px; }
 .gespreich-rei .input[type=date] { width: auto; }
