@@ -487,7 +487,7 @@ function App() {
 
               {ferienHinweis && (
                 <p className="notice">
-                  🏖️ Dës Woch ({bericht.woche}) ass <strong>Vakanz</strong> — du muss kee Wochebericht schreiwen.
+                  {window.PPREN_WB.istSchoulwochOuniBericht(bericht.woche) ? <>✅ Fir dës Woch ({bericht.woche}) gëtt <strong>kee Wochebericht</strong> verlaangt.</> : <>🏖️ Dës Woch ({bericht.woche}) ass <strong>Vakanz</strong> — du muss kee Wochebericht schreiwen.</>}
                   Wëlls du awer fräiwëlleg ee schreiwen (bewäert gëtt en nëmmen op däi Wonsch), da kléck hei:{" "}
                   <button type="button" className="link-btn-klein" style={{ display: "inline", margin: 0 }} onClick={() => setFerienOK(bericht.woche)}>Ech wëll trotzdeem ofginn</button>.
                   Fir eng Schoulwoch virun de Vakanzen: uewen d'Woch auswielen.

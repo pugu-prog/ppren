@@ -15,6 +15,8 @@ window.PPREN_WB = (function () {
     { start: "2027-03-27", end: "2027-04-11" },
     { start: "2027-05-29", end: "2027-06-06" },
     { start: "2027-07-16", end: "2027-09-14" },
+    // Keng Vakanz, mä Schoulwoch ouni Wochebericht (Decisioun 12.12.2026). Och am PPREN.gs (WB_VAKANZEN).
+    { start: "2026-12-14", end: "2026-12-18", schoul: true },
   ];
 
   const zwee = (n) => String(n).padStart(2, "0");
@@ -47,6 +49,12 @@ window.PPREN_WB = (function () {
   function istVakanzLabel(woche) {
     const mo = montagVunLabel(woche);
     return !!mo && istVakanzWoch(mo);
+  }
+
+  // True, wann d'Woch eng Schoulwoch ass, fir déi kee Bericht verlaangt gëtt (keng Vakanz).
+  function istSchoulwochOuniBericht(woche) {
+    const mo = montagVunLabel(woche);
+    return !!mo && VAKANZEN.some((v) => v.schoul && iso(mo) >= v.start && iso(mo) <= v.end);
   }
 
   // All Wochen vum Start bis zur leschter Woch, där hir Frist (Sonndes 22:00) laanscht ass, ouni Vakanzen.
@@ -128,5 +136,5 @@ window.PPREN_WB = (function () {
     return w.Status === NET_OFGINN || (w.Status === "Verpasst" && !istVakanzLabel(w.Woche));
   }
 
-  return { ofgeschlossWochen, luecken, mitLuecken, zieltAlsNull, punkteFirPeriod, istVakanzLabel, NET_OFGINN, NET_OFGINN_TEXT, START_ISO };
+  return { ofgeschlossWochen, luecken, mitLuecken, zieltAlsNull, punkteFirPeriod, istVakanzLabel, istSchoulwochOuniBericht, NET_OFGINN, NET_OFGINN_TEXT, START_ISO };
 })();
