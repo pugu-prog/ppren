@@ -379,6 +379,58 @@ function detailFir(klasse, periode, item) {
 // 12.12.2026: Termin N gehéiert an d'Plaz "Zielüberprüfung N". Gëtt et dee Termin net, bleiwen d'Punkten aus der Bewertung stoen (virdrun: 0).
 const zpFirPlaz = (treffer, idx) => treffer.find((z) => Number(z.Termin) === idx + 1)
   || (treffer.some((z) => Number(z.Termin)) ? undefined : treffer[idx]);
+/* 12.12.2026: Zwëschegespréicher — ee Feld pro Gespréich. Gespäichert gëtt am Ziler-iwwerpréiwen-Tool (Termin N);
+   am Kommentar vun der Bewertung steet weider "N. Zwischengespräch (dd.MM.yyyy): Text" (selwecht Form wéi am Backend zpInBewertungUebernehmen_). */
+const gespreichDatum = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso || ""); };
+const gespreichText = (text) => String(text || "").trim().replace(/\n{2,}/g, "\n");
+const gespreichHaut = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function gespreicherBauen(treffer, zpDeeler) {
+  const liste = treffer.map((z, i) => ({
+    nr: Number(z.Termin) || i + 1, id: z.ID, datum: String(z.Datum || "").slice(0, 10), punkte: String(z.Punkte ?? ""), max: String(z.Max || 11),
+    text: String(z.Bericht || z.Notiz || ""), sichtbar: z.Sichtbar === "Jo", geaennert: false,
+  }));
+  const meeschtNr = liste.reduce((m, g) => Math.max(m, g.nr), 0);
+  const anzuel = zpDeeler.length > 1 ? zpDeeler.length : zpDeeler.length === 1 ? meeschtNr + 1 : 0;
+  for (let nr = 1; nr <= anzuel; nr++) {
+    if (liste.some((g) => g.nr === nr)) continue;
+    const plaz = zpDeeler.length > 1 ? zpDeeler[nr - 1] : null;
+    // Punkten, déi virdrun direkt an der Bewertung stoungen (ouni Termin), gi virgeschloen; 0 net (kéint vum ale Feeler kommen).
+    liste.push({ nr, id: null, datum: gespreichHaut(), punkte: plaz && Number(plaz.wert) ? String(plaz.wert) : "", max: String(plaz ? plaz.max : Math.min(11, zpDeeler[0].max)), text: "", sichtbar: false, geaennert: false });
+  }
+  return liste.sort((a, b) => a.nr - b.nr);
+}
+// Hëlt d'Gespréichs-Bléck aus dem Kommentar eraus. Steet am Kommentar en aneren Text ewéi am Tool, bleift en als "al Fassung" stoen.
+function kommentarOuniGespreicher(kommentar, gespreicher) {
+  let k = String(kommentar || "");
+  gespreicher.filter((g) => g.id).forEach((g) => {
+    const re = new RegExp("(^|\\n\\n)" + g.nr + "\\. Zwischengespräch \\(([^)]*)\\):([\\s\\S]*?)(?=\\n\\n|$)");
+    k = k.replace(re, (m0, vir, datum, text) => (text.trim() === gespreichText(g.text) ? vir : `${vir}${g.nr}. Zwischengespräch, al Fassung ${datum}:${text}`));
+  });
+  return k.replace(/\n{3,}/g, "\n\n").trim();
+}
+function kommentarMatGespreicher(allgemeng, gespreicher) {
+  const bleck = gespreicher.filter((g) => gespreichText(g.text)).map((g) => `${g.nr}. Zwischengespräch (${gespreichDatum(g.datum)}): ${gespreichText(g.text)}`);
+  return [...bleck, String(allgemeng || "").trim()].filter(Boolean).join("\n\n");
+}
+// Punkten aus de Gespréichsfelder an d'Detail "Zielüberprüfung" iwwerdroen
+function gespreicherAnKategorien(ks, gespreicher) {
+  return ks.map((k) => {
+    if (k.name !== "Bewältigung des Themas") return k;
+    const matPunkten = gespreicher.filter((g) => g.punkte !== "");
+    const summ = matPunkten.reduce((a, g) => a + (Number(g.punkte) || 0), 0);
+    const zpDeeler = (k.detail || []).filter((d) => d.zp);
+    if (zpDeeler.length === 0) return { ...k, punkte: matPunkten.length ? String(Math.min(k.max, summ)) : k.punkte };
+    let idx = 0;
+    const detail = k.detail.map((d) => {
+      if (!d.zp) return d;
+      idx++;
+      const g = matPunkten.find((x) => x.nr === idx);
+      const wert = zpDeeler.length === 1 ? (matPunkten.length ? summ : null) : (g ? Number(g.punkte) || 0 : null);
+      return { ...d, wert: wert === null ? "" : String(Math.min(d.max, wert)) };
+    });
+    return { ...k, detail, punkte: detail.some((d) => d.wert !== "") ? String(detailSumme(detail)) : "" };
+  });
+}
 const detailAktiv = (k) => Array.isArray(k.detail) && k.detail.some((d) => d.wert !== "");
 const detailSumme = (detail) => detail.reduce((s2, d) => s2 + (parseFloat(d.wert) || 0), 0);
 
@@ -462,6 +514,7 @@ function App() {
   const [wbAuto, setWbAuto] = useState({ summe: 0, max: 0, anzahl: 0, bewaert: 0, verpasst: 0, feelend: 0 });
   const [fgInfo, setFgInfo] = useState(null);
   const [zpInfo, setZpInfo] = useState(null);
+  const [gespreicher, setGespreicher] = useState([]);
   const [kiPlangInfo, setKiPlangInfo] = useState(null);
   const [kommentar, setKommentar] = useState("");
   const [allgemeinAuswahl, setAllgemeinAuswahl] = useState({});
@@ -502,6 +555,7 @@ function App() {
     setSichtbarGruppen([]);
     setFgInfo(null);
     setZpInfo(null);
+    setGespreicher([]);
     setKiPlangInfo(null);
   };
 
@@ -514,6 +568,7 @@ function App() {
     setWbAuto({ summe: 0, max: 0, anzahl: 0, bewaert: 0, verpasst: 0, feelend: 0 });
     setFgInfo(null);
     setZpInfo(null);
+    setGespreicher([]);
     setKiPlangInfo(null);
     setDocUrl(null);
     setAllgemeinAuswahl({});
@@ -670,6 +725,15 @@ function App() {
       } else {
         setZpInfo(null);
       }
+
+      // Ee Feld pro Zwëschegespréich; den allgemenge Kommentar kritt just de Rescht.
+      const bItem = (s[p]?.gruppen || []).flatMap((g) => g.items || []).find((i) => i.name === "Bewältigung des Themas");
+      const bDetail = (bItem && detailFir(currentSchueler?.klasse, p, bItem)) || [];
+      let altDetail = [];
+      try { altDetail = (JSON.parse(bestehend?.["Kategorien (JSON)"] || "[]").find((k) => /— Bewältigung des Themas$/.test(k.name)) || {}).detail || []; } catch (e) { altDetail = []; }
+      const gList = gespreicherBauen(zpTreffer, bDetail.filter((d) => d.zp).map((d) => ({ ...d, wert: altDetail.find((x) => x.name === d.name)?.punkte })));
+      setGespreicher(gList);
+      if (bestehend && bestehend.Status === "Entwurf") setKommentar(kommentarOuniGespreicher(bestehend.Kommentar, gList));
     } catch (e) {
       // Net eidel weisen: soss géif e gespäicherten Entworf mat eidele Felder iwwerschriwwe ginn.
       if (nr === ladeNr.current) setLadeFeeler(e.message || "Verbindung feelgeschloen");
@@ -769,6 +833,7 @@ function App() {
       alleNegativ.push(...negativ);
     });
     const text = formuliereAusRemarquen(vornameSchueler(), allePositiv, alleNegativ);
+    if (kommentar.trim() && kommentar.trim() !== text && !window.confirm("Den allgemenge Kommentar, deen do steet, gëtt duerch den neien Text ersat. Weiderfueren?\n\n(D'Felder vun den Zwëschegespréicher bleiwen onverännert.)")) return;
     setKommentar(text);
   };
 
@@ -795,10 +860,42 @@ function App() {
   // E Entworf kann och mat eidele Felder gespäichert ginn (eidel bleift eidel); Validéieren brauch alles.
   const canDraft = !!(schuelerId && periode);
 
+  const gespreichAenneren = (nr, feld, wert) => {
+    const nei = gespreicher.map((g) => (g.nr === nr ? { ...g, [feld]: feld === "punkte" ? begrenzeAufMax(wert, Number(g.max) || 11) : wert, geaennert: true } : g));
+    setGespreicher(nei);
+    if (feld === "punkte") setKategorien((ks) => gespreicherAnKategorien(ks, nei));
+  };
+
+  // Geännert Gespréicher als Termin am Ziler-iwwerpréiwen-Tool späicheren (Fräigab fir de Schüler bleift, wéi se ass).
+  const gespreicherSpaicheren = async () => {
+    const zeSpaicheren = gespreicher.filter((g) => g.geaennert && (g.id || g.punkte !== "" || g.text.trim()));
+    const ouniPunkten = zeSpaicheren.find((g) => g.punkte === "");
+    if (ouniPunkten) throw new Error(`Beim ${ouniPunkten.nr}. Zwischengespräch feelen d'Punkten.`);
+    const ouniDatum = zeSpaicheren.find((g) => !g.datum);
+    if (ouniDatum) throw new Error(`Beim ${ouniDatum.nr}. Zwischengespräch feelt den Datum.`);
+    for (const g of zeSpaicheren) {
+      const res = await fetch(WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          typ: "zieluewerpreiwung", token: window.PPREN_SESSION?.token || "",
+          schueler: currentSchueler.name, klasse: currentSchueler.klasse, periode,
+          termin: g.nr, datum: g.datum, punkte: Number(g.punkte), max: Number(g.max) || 11,
+          id: g.id || undefined, bericht: g.text, sichtbar: g.sichtbar,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(`${g.nr}. Zwischengespräch: ${data.error || "Onbekannte Feeler"}`);
+      // ID direkt verhalen, fir datt e weidere Versuch kee duebelen Termin uleet
+      setGespreicher((gs) => gs.map((x) => (x.nr === g.nr ? { ...x, id: data.id || x.id, geaennert: false } : x)));
+    }
+  };
+
   const absenden = async (finalisieren, sichtbarNei) => {
     setSyncing(true);
     setSyncError(null);
     try {
+      await gespreicherSpaicheren();
       const gruppenBemerkungen = (def?.gruppen || []).map((g) => {
         const vorlage = vorlageFuerGrupp(g);
         const { positiv, negativ } = auswahlZuListen(vorlage, gruppenState[g.titel]?.auswahl || {});
@@ -828,7 +925,7 @@ function App() {
         wochenberichteMax: wbMax,
         wochenberichteLabel: def?.wochenberichte?.label,
         noteBerechnet: note,
-        kommentar,
+        kommentar: kommentarMatGespreicher(kommentar, gespreicher),
         finalisiert: !!finalisieren,
         sichtbarGruppen: Array.isArray(sichtbarNei) ? sichtbarNei : sichtbarGruppen,
       };
@@ -974,7 +1071,7 @@ function App() {
                     <p className="notice notice-success">✅ {zpInfo.summe}P automatesch aus {zpInfo.anzuel} Ziel-Iwwerpréiwung(en) iwwerholl fir "Bewältigung des Themas" — Autonomie-Undeel bäi Bedarf nach dobäi addéieren.</p>
                   )}
                   {(gruppiert[g.titel] || []).some((k) => k.name === "Bewältigung des Themas") && !zpInfo && (
-                    <p className="notice">ℹ️ Nach keng Ziel-Iwwerpréiwung fir dës Period gespäichert — manuell aginn oder éischt am Ziler-iwwerpréiwen-Tool ausfëlen.</p>
+                    <p className="notice">ℹ️ Nach keng Ziel-Iwwerpréiwung fir dës Period gespäichert — ënnen am Feld „Zwischengespräche“ androen.</p>
                   )}
 
                   {(gruppiert[g.titel] || []).some((k) => k.name === "Projektplan") && kiPlangInfo && (
@@ -1017,10 +1114,10 @@ function App() {
                             <div className="detail-liste">
                               {k.detail.map((d, i) => (
                                 <div className="detail-row" key={d.name}>
-                                  <span className="detail-name">{d.name}{d.vumTool ? " · aus Ziler-iwwerpréiwen (do änneren)" : ""}</span>
+                                  <span className="detail-name">{d.name}{d.zp ? " · kënnt aus dem Feld „Zwischengespräche“ ënnen" : ""}</span>
                                   <input
                                     type="number" min="0" max={d.max} step="0.5" className="input input-points input-detail"
-                                    value={d.wert} readOnly={!!d.vumTool} title={d.vumTool ? "Kënnt aus dem Ziler-iwwerpréiwen-Tool — do änneren" : undefined} onChange={(e) => updateDetail(k.id, i, e.target.value)}
+                                    value={d.wert} readOnly={!!d.zp} title={d.zp ? "Gëtt ënnen am Feld „Zwischengespräche“ agedroen" : undefined} onChange={(e) => updateDetail(k.id, i, e.target.value)}
                                   />
                                   <span className="kat-max">/ {d.max}</span>
                                 </div>
@@ -1111,6 +1208,27 @@ function App() {
                 </div>
               )}
             </section>
+
+            {gespreicher.length > 0 && (
+              <section className="card">
+                <h2>Zwischengespräche</h2>
+                <p className="notice">ℹ️ Ee Feld pro Gespréich. Beim Späichere gëtt et och am Tool „Ziler iwwerpréiwen“ als Termin gespäichert, an ëmgedréint.</p>
+                {gespreicher.map((g) => (
+                  <div className="gespreich" key={g.nr}>
+                    <div className="gespreich-kapp">
+                      <strong>{g.nr}. Zwischengespräch</strong>
+                      <span className="gespreich-status">{g.geaennert ? "✏️ nach net gespäichert" : g.id ? (g.sichtbar ? "👁️ fir de Schüler siichtbar" : "🔒 privat") : "nach net agedroen"}</span>
+                    </div>
+                    <div className="gespreich-rei">
+                      <label>Datum <input type="date" className="input" value={g.datum} onChange={(e) => gespreichAenneren(g.nr, "datum", e.target.value)} /></label>
+                      <label>Punkten <input type="number" min="0" max={g.max} step="0.5" className="input input-points" value={g.punkte} onChange={(e) => gespreichAenneren(g.nr, "punkte", e.target.value)} /> / {g.max}</label>
+                    </div>
+                    <textarea className="textarea gruppen-kommentar" rows={g.text ? 8 : 3} maxLength={4000} placeholder={`Kommentar zum ${g.nr}. Zwischengespräch…`} value={g.text} onChange={(e) => gespreichAenneren(g.nr, "text", e.target.value)} />
+                    {g.sichtbar && <p className="notice">👁️ Dësen Text ass fir de Schüler fräigi — Ännerunge gesäit hien nom Späicheren direkt.</p>}
+                  </div>
+                ))}
+              </section>
+            )}
 
             <section className="card">
               <h2>Allgemeiner Kommentar (Zusammenfassung)</h2>
@@ -1228,6 +1346,12 @@ body { margin: 0; font-family: -apple-system, "Segoe UI", Inter, Arial, sans-ser
 .remarque-btn-pos.active { background: #d7ecdd; border-color: #00A94F; color: #00A94F; font-weight: 600; }
 .remarque-btn-neg.active { background: #fbe4e1; border-color: #99392f; color: #99392f; font-weight: 600; }
 .remarque-btn:hover:not(.active) { border-color: #b7c6bd; }
+.gespreich { border-top: 1px solid #dbe4de; padding: 14px 0 6px; margin-top: 10px; }
+.gespreich-kapp { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.gespreich-status { font-size: 12px; color: #55625a; }
+.gespreich-rei { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 12.5px; }
+.gespreich-rei label { display: inline-flex; align-items: center; gap: 6px; }
+.gespreich-rei .input[type=date] { width: auto; }
 .gruppen-kommentar { margin-top: 10px; font-size: 12.5px; }
 .kommentar-gen-row { margin-top: 12px; }
 .btn-gen.btn-sichtbar { color: #fff; background: #4576B5; border-color: #4576B5; }
