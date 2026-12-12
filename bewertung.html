@@ -975,6 +975,28 @@ function App() {
     absenden(false, nei);
   };
 
+  // Felder vun den Zwëschegespréicher — direkt bei "Bewältigung des Themas", wou se bewäert ginn.
+  const gespreicherFelder = () => (
+    <div className="gespreicher">
+      <h3>Zwischengespräche</h3>
+      <p className="gespreich-hiweis">Punkten a Kommentar hei androen — d'Punkte ginn automatesch an „Zielüberprüfung“ iwwerholl (zielen nëmmen eemol). Gëtt och am Tool „Ziler iwwerpréiwen“ gespäichert.</p>
+      {gespreicher.map((g) => (
+        <div className="gespreich" key={g.nr}>
+          <div className="gespreich-kapp">
+            <strong>{g.nr}. Zwischengespräch</strong>
+            <span className="gespreich-status">{g.geaennert ? "✏️ nach net gespäichert" : g.id ? (g.sichtbar ? "👁️ fir de Schüler siichtbar" : "🔒 privat") : "nach net agedroen"}</span>
+          </div>
+          <div className="gespreich-rei">
+            <label>Datum <input type="date" className="input" value={g.datum} onChange={(e) => gespreichAenneren(g.nr, "datum", e.target.value)} /></label>
+            <label>Punkten <input type="number" min="0" max={g.max} step="0.5" className="input input-points" value={g.punkte} onChange={(e) => gespreichAenneren(g.nr, "punkte", e.target.value)} /> / {g.max}</label>
+          </div>
+          <textarea className="textarea gruppen-kommentar" rows={g.text ? 8 : 3} maxLength={4000} placeholder={`Kommentar zum ${g.nr}. Zwischengespräch…`} value={g.text} onChange={(e) => gespreichAenneren(g.nr, "text", e.target.value)} />
+          {g.sichtbar && <p className="notice">👁️ Dësen Text ass fir de Schüler fräigi — Ännerunge gesäit hien nom Späicheren direkt.</p>}
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div className="wrap">
       <header className="topbar">
@@ -1071,7 +1093,7 @@ function App() {
                     <p className="notice notice-success">✅ {zpInfo.summe}P automatesch aus {zpInfo.anzuel} Ziel-Iwwerpréiwung(en) iwwerholl fir "Bewältigung des Themas" — Autonomie-Undeel bäi Bedarf nach dobäi addéieren.</p>
                   )}
                   {(gruppiert[g.titel] || []).some((k) => k.name === "Bewältigung des Themas") && !zpInfo && (
-                    <p className="notice">ℹ️ Nach keng Ziel-Iwwerpréiwung fir dës Period gespäichert — ënnen am Feld „Zwischengespräche“ androen.</p>
+                    <p className="notice">ℹ️ Nach keng Ziel-Iwwerpréiwung fir dës Period gespäichert — hei drënner bei „Zwischengespräche“ androen.</p>
                   )}
 
                   {(gruppiert[g.titel] || []).some((k) => k.name === "Projektplan") && kiPlangInfo && (
@@ -1114,10 +1136,10 @@ function App() {
                             <div className="detail-liste">
                               {k.detail.map((d, i) => (
                                 <div className="detail-row" key={d.name}>
-                                  <span className="detail-name">{d.name}{d.zp ? " · kënnt aus dem Feld „Zwischengespräche“ ënnen" : ""}</span>
+                                  <span className="detail-name">{d.name}{d.zp ? " · kënnt vum Zwischengespräch hei drënner" : ""}</span>
                                   <input
                                     type="number" min="0" max={d.max} step="0.5" className="input input-points input-detail"
-                                    value={d.wert} readOnly={!!d.zp} title={d.zp ? "Gëtt ënnen am Feld „Zwischengespräche“ agedroen" : undefined} onChange={(e) => updateDetail(k.id, i, e.target.value)}
+                                    value={d.wert} readOnly={!!d.zp} title={d.zp ? "Gëtt hei drënner bei „Zwischengespräche“ agedroen" : undefined} onChange={(e) => updateDetail(k.id, i, e.target.value)}
                                   />
                                   <span className="kat-max">/ {d.max}</span>
                                 </div>
@@ -1129,6 +1151,7 @@ function App() {
                         </div>
                       )}
                       {k.indikatoren && !k.detail && <div className="indikatoren">{k.indikatoren}</div>}
+                      {k.name === "Bewältigung des Themas" && gespreicher.length > 0 && gespreicherFelder()}
                     </div>
                   ))}
 
@@ -1209,25 +1232,8 @@ function App() {
               )}
             </section>
 
-            {gespreicher.length > 0 && (
-              <section className="card">
-                <h2>Zwischengespräche</h2>
-                <p className="notice">ℹ️ Ee Feld pro Gespréich. Beim Späichere gëtt et och am Tool „Ziler iwwerpréiwen“ als Termin gespäichert, an ëmgedréint.</p>
-                {gespreicher.map((g) => (
-                  <div className="gespreich" key={g.nr}>
-                    <div className="gespreich-kapp">
-                      <strong>{g.nr}. Zwischengespräch</strong>
-                      <span className="gespreich-status">{g.geaennert ? "✏️ nach net gespäichert" : g.id ? (g.sichtbar ? "👁️ fir de Schüler siichtbar" : "🔒 privat") : "nach net agedroen"}</span>
-                    </div>
-                    <div className="gespreich-rei">
-                      <label>Datum <input type="date" className="input" value={g.datum} onChange={(e) => gespreichAenneren(g.nr, "datum", e.target.value)} /></label>
-                      <label>Punkten <input type="number" min="0" max={g.max} step="0.5" className="input input-points" value={g.punkte} onChange={(e) => gespreichAenneren(g.nr, "punkte", e.target.value)} /> / {g.max}</label>
-                    </div>
-                    <textarea className="textarea gruppen-kommentar" rows={g.text ? 8 : 3} maxLength={4000} placeholder={`Kommentar zum ${g.nr}. Zwischengespräch…`} value={g.text} onChange={(e) => gespreichAenneren(g.nr, "text", e.target.value)} />
-                    {g.sichtbar && <p className="notice">👁️ Dësen Text ass fir de Schüler fräigi — Ännerunge gesäit hien nom Späicheren direkt.</p>}
-                  </div>
-                ))}
-              </section>
+            {gespreicher.length > 0 && !kategorien.some((k) => k.name === "Bewältigung des Themas") && (
+              <section className="card">{gespreicherFelder()}</section>
             )}
 
             <section className="card">
@@ -1346,6 +1352,9 @@ body { margin: 0; font-family: -apple-system, "Segoe UI", Inter, Arial, sans-ser
 .remarque-btn-pos.active { background: #d7ecdd; border-color: #00A94F; color: #00A94F; font-weight: 600; }
 .remarque-btn-neg.active { background: #fbe4e1; border-color: #99392f; color: #99392f; font-weight: 600; }
 .remarque-btn:hover:not(.active) { border-color: #b7c6bd; }
+.gespreicher { margin: 14px 0 8px; padding: 12px 16px; border: 1px solid #dbe4de; border-radius: 10px; background: #f8fbf9; }
+.gespreicher h3 { margin: 0 0 4px; font-size: 14px; color: #00A94F; }
+.gespreich-hiweis { margin: 0; font-size: 12px; color: #55625a; }
 .gespreich { border-top: 1px solid #dbe4de; padding: 14px 0 6px; margin-top: 10px; }
 .gespreich-kapp { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .gespreich-status { font-size: 12px; color: #55625a; }
