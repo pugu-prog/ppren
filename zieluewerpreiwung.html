@@ -98,6 +98,8 @@ function App() {
     fetch(WEB_APP_URL + "?version=1").then((r) => r.json()).then((d) => setBackendNei((d.features || []).includes("zwischenbericht"))).catch(() => setBackendNei(false));
   }, []);
   const [bisherig, setBisherig] = useState([]);
+  const [gelueden, setGelueden] = useState(false);
+  const [gespaichert, setGespaichert] = useState(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState(null);
@@ -107,13 +109,21 @@ function App() {
   const istGSE2 = currentSchueler?.klasse === "2GSE";
   const perioden = istGSE2 ? PERIODEN_2GSE : PERIODEN_1GSE;
 
+  const ladeNr = React.useRef(0);
   const lade = () => {
     if (!currentSchueler) return;
+    const nr = ++ladeNr.current;
     setLoading(true);
+    setError(null);
     fetch(WEB_APP_URL + "?token=" + encodeURIComponent(window.PPREN_SESSION?.token || ""))
       .then((res) => res.json())
-      .then((data) => setBisherig((data.zieluewerpreiwungen || []).filter((z) => z.Schüler === currentSchueler.name)))
-      .catch(() => setError("Konnte Historique net lueden."))
+      .then((data) => {
+        if (nr !== ladeNr.current) return; // an der Tëschenzäit en anere Schüler gewielt
+        if (!data.ok) throw new Error(data.error || "Onbekannte Feeler");
+        setGelueden(true);
+        setBisherig((data.zieluewerpreiwungen || []).filter((z) => z.Schüler === currentSchueler.name));
+      })
+      .catch((e) => nr === ladeNr.current && setError("Konnt déi bisherech Termine net lueden (" + e.message + "). Späicheren ass gespaart — lued d'Säit nei."))
       .finally(() => setLoading(false));
   };
   useEffect(() => { if (schuelerId) lade(); }, [schuelerId]);
@@ -138,12 +148,13 @@ function App() {
   };
   const ofbriechen = () => { setEditID(null); setPunkte(""); setNotiz(""); setSichtbar(false); };
 
-  const canSubmit = schuelerId && periode && punkte !== "" && max !== "" && backendNei === true;
+  const canSubmit = schuelerId && periode && punkte !== "" && max !== "" && backendNei === true && gelueden;
 
   const speicheren = async () => {
     if (!canSubmit) return;
     setSyncing(true);
     setError(null);
+    setGespaichert(null);
     try {
       const res = await fetch(WEB_APP_URL, {
         method: "POST",
@@ -161,13 +172,15 @@ function App() {
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || "Onbekannte Feeler");
       setToast("Ziel-Iwwerpréiwung gespäichert.");
+      setGespaichert(`✅ Gespäichert: ${currentSchueler.virnumm || currentSchueler.name} · ${periode} · Termin ${termin} · ${punkte} / ${max} Punkten. D'Felder sinn elo eidel fir den nächsten Termin — de gespäicherten Termin steet ënnen an der Tabell.`);
       setPunkte("");
       setNotiz("");
       setSichtbar(false);
       setEditID(null);
       lade();
     } catch (e) {
-      setError("Konnte net späicheren: " + e.message);
+      setError("⚠️ NET GESPÄICHERT: " + e.message + " — Deng Aginn steet nach hei op der Säit.");
+      if (window.ppRenSessiounPreiwen) window.ppRenSessiounPreiwen(true);
     } finally {
       setSyncing(false);
       setTimeout(() => setToast(null), 3000);
@@ -192,7 +205,7 @@ function App() {
           <div className="grid3">
             <label className="field">
               <span className="field-label">Schüler/-in</span>
-              <select className="select" value={schuelerId} onChange={(e) => { setSchuelerId(e.target.value); setPeriode(""); setEditID(null); }}>
+              <select className="select" value={schuelerId} onChange={(e) => { setSchuelerId(e.target.value); setPeriode(""); setEditID(null); setBisherig([]); setGelueden(false); setGespaichert(null); setError(null); }}>
                 <option value="">– auswählen –</option>
                 {SCHUELER.map((s) => <option key={s.id} value={s.id}>{s.virnumm ? `${s.virnumm} — ` : ""}{s.name} ({s.klasse})</option>)}
               </select>
@@ -254,7 +267,9 @@ function App() {
                 {syncing ? "Späichert…" : "✅ Termin späicheren"}
               </button>
             </div>
-            {error && <div className="sync-error">{error}</div>}
+            {!syncing && punkte === "" && !gespaichert && <p className="hint">ℹ️ Fir ze späicheren mussen d'Punkten ausgefëllt sinn.</p>}
+            {gespaichert && <p className="hint" style={{ color: "#1F5C3B", fontWeight: 700 }}>{gespaichert}</p>}
+            {error && <div className="sync-error" style={{ fontSize: 14, fontWeight: 700 }}>{error}</div>}
 
             <section className="card summary-card">
               <div className="note-row">

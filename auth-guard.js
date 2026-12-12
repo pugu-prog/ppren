@@ -18,7 +18,7 @@
  * ëmgedréint (Schüler op enger "Prof"-Säit) bleift gespaart.
  */
 (function () {
-  const token = localStorage.getItem("ppren_token");
+  let token = localStorage.getItem("ppren_token");
   const numm = localStorage.getItem("ppren_numm");
   const rolle = localStorage.getItem("ppren_rolle");
   const klasse = localStorage.getItem("ppren_klasse");
@@ -53,6 +53,58 @@
   }
 
   window.PPREN_SESSION = { token, numm, rolle, klasse };
+
+  // 12.12.2026: Umeldung leeft no 18 Stonnen of. Eng Säit, déi sou laang op ass, huet dat net gemierkt a
+  // näischt méi gespäichert. Elo: Préiwung beim Zréckkommen op de Tab + no engem Feeler beim Späicheren →
+  // roude Balken, OUNI Weiderleedung (Aginn bleift stoen). No der Umeldung an engem neien Tab iwwerhëlt dës Säit de neien Token.
+  const SESSIOUN_API = "https://script.google.com/macros/s/AKfycbymF-ntji7pYfnRIYxgRREtxVTUUgP38AHUjlbcpxyumpT3G2B1WdBf4M1ehmjXL4c/exec";
+  let sessiounBalken = null;
+  let leschtPreiwung = Date.now();
+  function weisBalken() {
+    if (sessiounBalken || !document.body) return;
+    sessiounBalken = document.createElement("div");
+    sessiounBalken.setAttribute("role", "alert");
+    sessiounBalken.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:10000;background:#8a2b1f;color:#fff;padding:12px 18px;text-align:center;font:700 14px -apple-system,'Segoe UI',Inter,Arial,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,0.35)";
+    sessiounBalken.appendChild(document.createTextNode("⚠️ Deng Umeldung ass ofgelaf — et gëtt näischt gespäichert. "));
+    const link = document.createElement("a");
+    link.textContent = "Hei nei umellen (neien Tab)";
+    link.href = "login.html";
+    link.target = "_blank";
+    link.style.cssText = "color:#fff;text-decoration:underline";
+    sessiounBalken.appendChild(link);
+    sessiounBalken.appendChild(document.createTextNode(" an duerno hei nach eng Kéier späicheren. Deng Aginn bleift stoen."));
+    document.body.appendChild(sessiounBalken);
+  }
+  window.ppRenSessiounPreiwen = function (direkt) {
+    if (!direkt && Date.now() - leschtPreiwung < 10 * 60 * 1000) return;
+    leschtPreiwung = Date.now();
+    const gepreift = token;
+    fetch(SESSIOUN_API, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ typ: "sessionPruefen", token: gepreift }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.valid !== false || gepreift !== token) return;
+        // Al Umeldung läschen, soss leet login.html direkt weider. En neien Token vun engem aneren Tab bleift.
+        if (localStorage.getItem("ppren_token") === gepreift) localStorage.removeItem("ppren_token");
+        weisBalken();
+      })
+      .catch(() => {}); // Netzwierkfeeler: näischt behaapten
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) window.ppRenSessiounPreiwen(false); });
+  window.addEventListener("storage", (e) => {
+    if (e.key !== "ppren_token" && e.key !== "ppren_numm" && e.key !== "ppren_rolle") return;
+    setTimeout(() => { // kuerz waarden, bis login.html och Numm a Roll geschriwwen huet
+      const nei = localStorage.getItem("ppren_token");
+      // Nëmmen iwwerhuelen, wann déi selwecht Persoun sech nei umellt.
+      if (!nei || nei === token || localStorage.getItem("ppren_numm") !== numm || localStorage.getItem("ppren_rolle") !== rolle) return;
+      token = nei;
+      window.PPREN_SESSION.token = nei;
+      if (sessiounBalken) { sessiounBalken.remove(); sessiounBalken = null; }
+    }, 400);
+  });
 
   /** Mellt of: läscht d'Session um Server, réimt localStorage of, leet op login.html. */
   window.ppRenOfmellen = function () {

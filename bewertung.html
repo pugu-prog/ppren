@@ -376,6 +376,9 @@ function detailFir(klasse, periode, item) {
   if (item.name === "Projektplan" && Number(item.max) === 30) return PROJEKTPLAN_DETAIL;
   return DETAIL_DEFINITIOUNEN[`${klasse}|${periode}|${item.name}|${Number(item.max)}`] || null;
 }
+// 12.12.2026: Termin N gehéiert an d'Plaz "Zielüberprüfung N". Gëtt et dee Termin net, bleiwen d'Punkten aus der Bewertung stoen (virdrun: 0).
+const zpFirPlaz = (treffer, idx) => treffer.find((z) => Number(z.Termin) === idx + 1)
+  || (treffer.some((z) => Number(z.Termin)) ? undefined : treffer[idx]);
 const detailAktiv = (k) => Array.isArray(k.detail) && k.detail.some((d) => d.wert !== "");
 const detailSumme = (detail) => detail.reduce((s2, d) => s2 + (parseFloat(d.wert) || 0), 0);
 
@@ -471,6 +474,8 @@ function App() {
   const [finalisiert, setFinalisiert] = useState(false);
   const [entworfGespäichert, setEntworfGespäichert] = useState(false);
   const [pruefeLaden, setPruefeLaden] = useState(false);
+  const [ladeFeeler, setLadeFeeler] = useState(null);
+  const ladeNr = React.useRef(0);
 
   const currentSchueler = SCHUELER.find((s) => s.id === schuelerId);
   const istGSE2 = currentSchueler?.klasse === "2GSE";
@@ -481,6 +486,9 @@ function App() {
   const def = periode ? struktur[periode] : null;
 
   const schuelerWaehlen = (id) => {
+    ladeNr.current++;
+    setPruefeLaden(false);
+    setLadeFeeler(null);
     setSchuelerId(id);
     setPeriode("");
     setKategorien([]);
@@ -516,10 +524,14 @@ function App() {
 
     const schuelerName = SCHUELER.find((x) => x.id === schuelerId)?.name;
     if (!schuelerName || !p) return;
+    const nr = ++ladeNr.current;
+    setLadeFeeler(null);
     setPruefeLaden(true);
     try {
       const res = await fetch(WEB_APP_URL + "?token=" + encodeURIComponent(window.PPREN_SESSION?.token || ""));
       const data = await res.json();
+      if (nr !== ladeNr.current) return; // an der Tëschenzäit en anere Schüler/Period gewielt
+      if (!data.ok) throw new Error(data.error || "Unbekannter Fehler");
       const bestehend = (data.bewertungen || []).find((b) => b.Schüler === schuelerName && b.Periode === p);
       if (bestehend) {
         if (bestehend.Status === "Finalisiert") {
@@ -592,10 +604,10 @@ function App() {
           return ks.map((k) => {
             if (k.gruppe !== "Fachgespräch") return k;
             if (fgItems.length === 1) {
-              return { ...k, punkte: String(fgLetzt.Gesamt ?? "") };
+              return { ...k, punkte: String(fgLetzt.Gesamt ?? ""), vumTool: true };
             }
-            if (k.name === "Fachwissen") return { ...k, punkte: String(fgLetzt["Fachwissen-Punkte"] ?? "") };
-            if (k.name.startsWith("Eigenbewertung")) return { ...k, punkte: String(fgLetzt["Reflexioun-Punkte"] ?? "") };
+            if (k.name === "Fachwissen") return { ...k, punkte: String(fgLetzt["Fachwissen-Punkte"] ?? ""), vumTool: true };
+            if (k.name.startsWith("Eigenbewertung")) return { ...k, punkte: String(fgLetzt["Reflexioun-Punkte"] ?? ""), vumTool: true };
             return k;
           });
         });
@@ -614,6 +626,7 @@ function App() {
             body: JSON.stringify({ typ: "plangKiFeedback", nurLaden: true, token: window.PPREN_SESSION?.token || "", schueler: schuelerName }),
           });
           const kiData = await kiRes.json();
+          if (nr !== ladeNr.current) return;
           const lescht = kiData.ok && (kiData.historique || [])[0];
           if (lescht) {
             const fl = lescht.resultat?.fuer_lehrer || {};
@@ -645,9 +658,11 @@ function App() {
           let zpIdx = 0;
           const detail = k.detail.map((d) => {
             if (!d.zp) return d;
-            const wert = zpDeeler.length === 1 ? zpSumme : (Number(zpTreffer[zpIdx]?.Punkte) || 0);
+            const termin = zpFirPlaz(zpTreffer, zpIdx);
             zpIdx++;
-            return { ...d, wert: String(Math.min(d.max, wert)) };
+            if (zpDeeler.length > 1 && !termin) return d;
+            const wert = zpDeeler.length === 1 ? zpSumme : (Number(termin.Punkte) || 0);
+            return { ...d, wert: String(Math.min(d.max, wert)), vumTool: true };
           });
           return { ...k, detail, punkte: String(detailSumme(detail)) };
         }));
@@ -656,9 +671,10 @@ function App() {
         setZpInfo(null);
       }
     } catch (e) {
-      // Prüfung fehlgeschlagen: im Zweifel nicht sperren
+      // Net eidel weisen: soss géif e gespäicherten Entworf mat eidele Felder iwwerschriwwe ginn.
+      if (nr === ladeNr.current) setLadeFeeler(e.message || "Verbindung feelgeschloen");
     } finally {
-      setPruefeLaden(false);
+      if (nr === ladeNr.current) setPruefeLaden(false);
     }
   };
 
@@ -840,7 +856,8 @@ function App() {
           : "💾 Entworf gespäichert — nach NET am Suivi vum Schüler (just fir Iech sichtbar).");
       }
     } catch (e) {
-      setSyncError("Konnte nicht speichern: " + e.message);
+      setSyncError("⚠️ NET GESPÄICHERT: " + e.message + " — Deng Aginn steet nach hei op der Säit.");
+      if (window.ppRenSessiounPreiwen) window.ppRenSessiounPreiwen(true);
     } finally {
       setSyncing(false);
       setTimeout(() => setToast(null), 3600);
@@ -895,6 +912,13 @@ function App() {
           <div className="card"><p className="notice">Prüfe, ob diese Bewertung bereits finalisiert ist…</p></div>
         )}
 
+        {def && ladeFeeler && !pruefeLaden && (
+          <div className="card">
+            <div className="sync-error">⚠️ Déi gespäichert Bewertung konnt net geluede ginn ({ladeFeeler}). Fir datt näischt iwwerschriwwe gëtt, ass d'Formulaire gespaart.</div>
+            <button type="button" className="btn btn-ghost" style={{ marginTop: 10 }} onClick={() => periodeWaehlen(periode)}>🔄 Nach eng Kéier lueden</button>
+          </div>
+        )}
+
         {def && finalisiert && !pruefeLaden && (
           <div className="card">
             <p className="notice">
@@ -905,7 +929,7 @@ function App() {
           </div>
         )}
 
-        {def && !finalisiert && entworfGespäichert && !pruefeLaden && (
+        {def && !finalisiert && entworfGespäichert && !pruefeLaden && !ladeFeeler && (
           <div className="card">
             <p className="notice notice-draft">
               📝 Fir dës Period existéiert scho e gespäicherte <strong>Entworf</strong> — en ass ënnen an d'Felder geluede.
@@ -915,7 +939,7 @@ function App() {
           </div>
         )}
 
-        {def && !finalisiert && !pruefeLaden && (
+        {def && !finalisiert && !pruefeLaden && !ladeFeeler && (
           <>
             {def.gruppen.map((g) => {
               const vorlage = vorlageFuerGrupp(g);
@@ -979,7 +1003,7 @@ function App() {
                         <span className="kat-name">{k.name}</span>
                         <input
                           type="number" min="0" max={k.max} className={`input input-points${detailAktiv(k) ? " input-summe" : ""}`}
-                          value={k.punkte} readOnly={detailAktiv(k)} title={detailAktiv(k) ? "Gëtt aus dem Detail gerechent" : undefined}
+                          value={k.punkte} readOnly={detailAktiv(k) || !!k.vumTool} title={detailAktiv(k) ? "Gëtt aus dem Detail gerechent" : k.vumTool ? "Kënnt aus dem Fachgespréich-Tool — do änneren" : undefined}
                           onChange={(e) => updateKategorie(k.id, e.target.value, k.max)}
                         />
                         <span className="kat-max">/ {k.max}</span>
@@ -993,10 +1017,10 @@ function App() {
                             <div className="detail-liste">
                               {k.detail.map((d, i) => (
                                 <div className="detail-row" key={d.name}>
-                                  <span className="detail-name">{d.name}{d.zp ? " · aus Ziler-iwwerpréiwen" : ""}</span>
+                                  <span className="detail-name">{d.name}{d.vumTool ? " · aus Ziler-iwwerpréiwen (do änneren)" : ""}</span>
                                   <input
                                     type="number" min="0" max={d.max} step="0.5" className="input input-points input-detail"
-                                    value={d.wert} onChange={(e) => updateDetail(k.id, i, e.target.value)}
+                                    value={d.wert} readOnly={!!d.vumTool} title={d.vumTool ? "Kënnt aus dem Ziler-iwwerpréiwen-Tool — do änneren" : undefined} onChange={(e) => updateDetail(k.id, i, e.target.value)}
                                   />
                                   <span className="kat-max">/ {d.max}</span>
                                 </div>
@@ -1138,7 +1162,7 @@ function App() {
               </button>
               {docUrl && <a className="doc-link" href={docUrl} target="_blank" rel="noreferrer">📄 Suivi öffnen ↗</a>}
             </div>
-            {syncError && <div className="sync-error">{syncError}</div>}
+            {syncError && <div className="sync-error sync-error-fest">{syncError} <button type="button" className="btn-gen" onClick={() => setSyncError(null)}>Zoumaachen</button></div>}
           </>
         )}
       </main>
@@ -1221,6 +1245,8 @@ body { margin: 0; font-family: -apple-system, "Segoe UI", Inter, Arial, sans-ser
 .btn-primary:disabled { background: #b7c6bd; cursor: not-allowed; }
 .doc-link { font-size: 13px; font-weight: 700; color: #00A94F; text-decoration: none; }
 .sync-error { color: #8a2b1f; font-size: 12.5px; background: #fbe4e1; padding: 8px 12px; border-radius: 8px; }
+.sync-error-fest { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); width: min(620px, 92vw); z-index: 9998; font-size: 14px; font-weight: 700; border: 2px solid #8a2b1f; box-shadow: 0 6px 24px rgba(0,0,0,0.25); }
+input[readonly] { background: #eef3ef; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #1c2621; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 13px; }
 </style>
 </body>
