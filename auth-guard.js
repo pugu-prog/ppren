@@ -333,12 +333,49 @@
     }
     const start = () => {
       fetch(API + "?version=1").then((r) => r.json()).then((v) => {
+        if (v && v.ok && (v.features || []).includes("schuelerNoriichten") && !/noriichten\.html$/.test(window.location.pathname)) {
+          fetch(API + "?noriichten=nei&token=" + encodeURIComponent(token)).then((r) => r.json()).then((d) => {
+            if (d && d.ok && Array.isArray(d.noriichten) && d.noriichten.length) noriichtenWeisen(d.noriichten);
+          }).catch(() => {});
+        }
         if (!v || !v.ok || !(v.features || []).includes("rendezvousNeu")) return null;
         return fetch(API + "?rendezvousNeu=1&token=" + encodeURIComponent(token)).then((r) => r.json());
       }).then((d) => {
         if (d && d.ok && Array.isArray(d.rendezvousen) && d.rendezvousen.length) weisen(d.rendezvousen);
       }).catch(() => {});
     };
+    // Noriichten vun de Proffen: selwecht Prinzip, leien iwwer engem eventuelle Rendez-vous-Pop-up.
+    function noriichtenWeisen(liste) {
+      if (document.getElementById("ppren-noriicht-popup")) return;
+      const overlay = el("div", "position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;padding:16px;" + FONT);
+      overlay.id = "ppren-noriicht-popup";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      const titel = "💬 " + (liste.length > 1 ? "Nei Noriichten" : "Nei Noriicht");
+      overlay.setAttribute("aria-label", titel);
+      const box = el("div", "background:#fff;color:#1c2621;border-radius:14px;max-width:480px;width:100%;max-height:85vh;overflow:auto;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,0.35)");
+      box.appendChild(el("h2", "margin:0 0 12px;font-size:18px", titel));
+      liste.forEach((n) => {
+        const k = el("div", "border:1px solid #c9d5cd;border-left:4px solid #00A94F;border-radius:10px;padding:10px 12px;margin-bottom:10px");
+        k.appendChild(el("div", "font-size:12px;color:#4a5a50;margin-bottom:6px", "Vum " + n.Vum + " · " + n.Erstallt));
+        k.appendChild(el("div", "font-size:15px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere", n.Text));
+        box.appendChild(k);
+      });
+      const knapp = el("button", "width:100%;padding:10px;border:0;border-radius:8px;background:#2e7d4f;color:#fff;font-size:15px;font-weight:700;cursor:pointer;" + FONT, "Gesinn");
+      knapp.setAttribute("type", "button");
+      knapp.onclick = () => {
+        overlay.remove();
+        fetch(API, {
+          method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ typ: "noriichtGesinn", token, ids: liste.map((n) => n.ID) }),
+        }).catch(() => {});
+      };
+      box.appendChild(knapp);
+      box.appendChild(el("div", "font-size:12px;color:#6d7d74;margin-top:10px;text-align:center", "Du fënns se spéider ëmmer erëm ënner „Noriichten“ op der Haaptsäit."));
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+      knapp.focus();
+    }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
   }
   try { fügRendezvousPopupBäi(); } catch (e) { /* ni d'Säit blockéieren */ }
