@@ -385,7 +385,7 @@ const gespreichDatum = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(Stri
 const gespreichText = (text) => String(text || "").trim().replace(/\n{2,}/g, "\n");
 const gespreichHaut = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 // Trimester 2 an 3 hunn nëmmen EE Feld "Zielüberprüfung(en)" am Raster: Zuel a Max vun de Gespréicher laut Zäitplang.
-const GESPREICHER_MAX = { "Trimester 2": [6, 6], "Trimester 3": [22] };
+const GESPREICHER_MAX = { "Trimester 2": [6, 6], "Trimester 3": [11, 11] };
 function gespreicherBauen(treffer, zpDeeler, periode) {
   const plang = zpDeeler.length === 1 ? GESPREICHER_MAX[periode] || [zpDeeler[0].max] : [];
   const liste = treffer.map((z, i) => ({

@@ -133,7 +133,7 @@ function App() {
     if (!periode || editID) return;
     const bestehend = bisherig.filter((z) => z.Periode === periode).length;
     setTermin(bestehend + 1);
-    setMax({ "Semester 2": "6", "Trimester 2": "6", "Trimester 3": "22" }[periode] || "11");
+    setMax({ "Semester 2": "6", "Trimester 2": "6" }[periode] || "11");
   }, [periode, bisherig, editID]);
 
   const beaarbechten = (z) => {
