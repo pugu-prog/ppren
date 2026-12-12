@@ -987,7 +987,7 @@ function App() {
         <div className="gespreich" key={g.nr}>
           <div className="gespreich-kapp">
             <strong>{g.nr}. Zwischengespräch</strong>
-            <span className="gespreich-status">{g.geaennert ? "✏️ nach net gespäichert" : g.id ? (g.sichtbar ? "👁️ Kommentar fir de Schüler siichtbar" : "🔒 Kommentar privat") : "nach net agedroen"}</span>
+            <span className="gespreich-status">{g.geaennert ? "✏️ nach net gespäichert" : g.id ? (g.sichtbar ? "👁️ fir de Schüler siichtbar" : "🔒 privat") : "nach net agedroen"}</span>
           </div>
           <div className="gespreich-rei">
             <label>Datum <input type="date" className="input" value={g.datum} onChange={(e) => gespreichAenneren(g.nr, "datum", e.target.value)} /></label>
@@ -995,10 +995,10 @@ function App() {
           </div>
           <textarea className="textarea gruppen-kommentar" rows={g.text ? 8 : 3} maxLength={4000} placeholder={`Kommentar zum ${g.nr}. Zwischengespräch…`} value={g.text} onChange={(e) => gespreichAenneren(g.nr, "text", e.target.value)} />
           <label className="gespreich-fraigi">
-            <input type="checkbox" checked={g.sichtbar} disabled={!g.sichtbar && !g.text.trim()} onChange={(e) => gespreichAenneren(g.nr, "sichtbar", e.target.checked)} />
-            Kommentar fir de Schüler am Suivi fräigi
+            <input type="checkbox" checked={g.sichtbar} disabled={!g.sichtbar && !g.text.trim() && g.punkte === ""} onChange={(e) => gespreichAenneren(g.nr, "sichtbar", e.target.checked)} />
+            Fir de Schüler am Suivi fräigi (Kommentar a Punkten vun dësem Gespréich)
           </label>
-          {g.sichtbar && <p className="notice">{g.geaennert ? "👁️ Nom Späichere gesäit de Schüler dëse Kommentar a sengem Suivi." : "👁️ De Schüler gesäit dëse Kommentar a sengem Suivi — Ännerunge gesäit hien nom Späicheren direkt."}</p>}
+          {g.sichtbar && <p className="notice">{g.geaennert ? "👁️ Nom Späichere gesäit de Schüler dëse Kommentar an d'Punkten a sengem Suivi." : "👁️ De Schüler gesäit dëse Kommentar an d'Punkten a sengem Suivi — Ännerunge gesäit hien nom Späicheren direkt."}</p>}
         </div>
       ))}
     </div>
