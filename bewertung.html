@@ -543,6 +543,14 @@ function App() {
   const [kiPlangInfo, setKiPlangInfo] = useState(null);
   const [kommentar, setKommentar] = useState("");
   const [allgemeinAuswahl, setAllgemeinAuswahl] = useState({});
+  // 12.12.2026: KI-Gesamtkommentar (Backend 2026-12-12d). Den Entworf steet an engem eegene Feld, bis de Prof en iwwerhëlt.
+  const [kiKommentarBereet, setKiKommentarBereet] = useState(null);
+  const [kiEntworf, setKiEntworf] = useState(null);
+  const [kiLeeft, setKiLeeft] = useState(false);
+  const [kiFeeler, setKiFeeler] = useState(null);
+  useEffect(() => {
+    fetch(WEB_APP_URL + "?version=1").then((r) => r.json()).then((d) => setKiKommentarBereet((d.features || []).includes("bewertungKiKommentar"))).catch(() => setKiKommentarBereet(false));
+  }, []);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState(null);
   const [docUrl, setDocUrl] = useState(null);
@@ -575,6 +583,9 @@ function App() {
     setDocUrl(null);
     setAllgemeinAuswahl({});
     setKommentar("");
+    setKiEntworf(null);
+    setKiFeeler(null);
+    setKiLeeft(false);
     setFinalisiert(false);
     setEntworfGespäichert(false);
     setSichtbarGruppen([]);
@@ -598,6 +609,9 @@ function App() {
     setDocUrl(null);
     setAllgemeinAuswahl({});
     setKommentar("");
+    setKiEntworf(null);
+    setKiFeeler(null);
+    setKiLeeft(false);
     setFinalisiert(false);
     setEntworfGespäichert(false);
     setSichtbarGruppen([]);
@@ -845,6 +859,54 @@ function App() {
     setKommentar(text);
   };
 
+  const alleGespreicher = fachgespreich ? [...gespreicher, fachgespreich] : gespreicher;
+  const netFraigi = alleGespreicher.filter((g) => g.text.trim() && !g.sichtbar).map(gespreichTitel);
+
+  const kiGesamtkommentar = async () => {
+    const nr = ladeNr.current; // wiesselt, wann en anere Schüler/Period gewielt gëtt
+    setKiLeeft(true);
+    setKiFeeler(null);
+    try {
+      const { positiv: allgemeinPositiv, negativ: allgemeinNegativ } = auswahlZuListen(ALLGEMEINE_REMARKEN, allgemeinAuswahl);
+      const bewertung = {
+        gruppen: [
+          ...(def?.gruppen || []).map((g) => {
+            const { positiv, negativ } = auswahlZuListen(vorlageFuerGrupp(g), gruppenState[g.titel]?.auswahl || {});
+            return {
+              titel: g.titel, positiv, negativ, kommentar: gruppenState[g.titel]?.kommentar || "",
+              punkte: (gruppiert[g.titel] || []).map((k) => ({ name: k.name, punkte: k.punkte, max: k.max })),
+            };
+          }),
+          ...(wbAuto.anzahl > 0 ? [{ titel: def?.wochenberichte?.label || "Wochenberichte", punkte: [{ name: "Punkte", punkte: wbPunkte, max: wbMax }] }] : []),
+        ],
+        gespraeche: alleGespreicher.filter((g) => g.text.trim() || g.punkte !== "").map((g) => ({
+          titel: gespreichTitel(g), datum: gespreichDatum(g.datum), text: g.text, punkte: g.punkte, max: g.max,
+        })),
+        allgemeinPositiv, allgemeinNegativ, kommentar,
+      };
+      const res = await fetch(WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ typ: "bewertungKiKommentar", token: window.PPREN_SESSION?.token || "", schueler: currentSchueler.name, periode, bewertung }),
+      });
+      const data = await res.json();
+      if (nr !== ladeNr.current) return;
+      if (!data.ok) throw new Error(data.error || "Onbekannte Feeler");
+      setKiEntworf({ text: data.kommentar, hinweise: data.hinweise || [] });
+    } catch (e) {
+      if (nr === ladeNr.current) setKiFeeler(e.message || "Verbindung feelgeschloen");
+    } finally {
+      if (nr === ladeNr.current) setKiLeeft(false);
+    }
+  };
+
+  const kiEntworfIwwerhuelen = () => {
+    if (!kiEntworf?.text.trim()) return;
+    if (kommentar.trim() && !window.confirm("Den allgemenge Kommentar, deen do steet, gëtt duerch de KI-Entworf ersat. Weiderfueren?\n\n(D'Felder vun de Gespréicher bleiwen onverännert.)")) return;
+    setKommentar(kiEntworf.text.trim());
+    setKiEntworf(null);
+  };
+
   const gruppiert = useMemo(() => {
     const map = {};
     kategorien.forEach((k) => {
@@ -929,7 +991,6 @@ function App() {
     setSyncing(true);
     setSyncError(null);
     try {
-      const alleGespreicher = fachgespreich ? [...gespreicher, fachgespreich] : gespreicher;
       const fraigi = alleGespreicher.filter((g) => g.geaennert && g.sichtbar).map(gespreichTitel);
       await gespreicherSpaicheren();
       await fachgespreichSpaicheren();
@@ -1330,9 +1391,32 @@ function App() {
               <div className="kommentar-gen-row">
                 <button type="button" className="btn-gen" onClick={generiereAllgemeinKommentar}>
                   🖊️ Gesamtkommentar aus allen Remarquen generéieren
+                </button>{" "}
+                <button type="button" className="btn-gen btn-ki" disabled={!kiKommentarBereet || kiLeeft || pruefeLaden || !!ladeFeeler} onClick={kiGesamtkommentar}>
+                  {kiLeeft ? "⏳ D'KI schreift… (bis zu enger Minutt)" : "🤖 Gesamtkommentar mat KI schreiwen"}
                 </button>
               </div>
-              <textarea className="textarea gruppen-kommentar" rows={4} placeholder="Zusätzlicher freier Kommentar (optional)…" value={kommentar} onChange={(e) => setKommentar(e.target.value)} />
+              <p className="detail-hiweis">
+                D'KI faasst d'Kommentarer vun de Gespréicher an de Bewäertungsdeeler, d'Remarquen, d'Wochenberichter an d'Meilensteng zesummen. De Virnumm an d'Matrikel ginn net un d'KI geschéckt.
+                {kiKommentarBereet === false && " (Nach net disponibel: de Backend ass nach net deployt.)"}
+              </p>
+              {kiFeeler && <p className="notice">⚠️ KI-Gesamtkommentar: {kiFeeler}</p>}
+              {kiEntworf && (
+                <div className="ki-entworf">
+                  <strong>🤖 KI-Entworf — nach net iwwerholl</strong>
+                  <p className="gespreich-hiweis">Liest den Text no a verbessert en hei. Eréischt mat „Iwwerhuelen“ kënnt en an den allgemenge Kommentar.</p>
+                  {netFraigi.length > 0 && <p className="notice">Nach net fir de Schüler fräiginn: {netFraigi.join(", ")}. Den Inhalt kann awer am Gesamtkommentar virkommen, an dee gesäit de Schüler nom Validéieren.</p>}
+                  <textarea className="textarea gruppen-kommentar" rows={12} value={kiEntworf.text} onChange={(e) => setKiEntworf({ ...kiEntworf, text: e.target.value })} />
+                  {kiEntworf.hinweise.length > 0 && (
+                    <div className="ki-detail"><strong>Nëmme fir Proffen:</strong><ul>{kiEntworf.hinweise.map((h, i) => <li key={i}>{h}</li>)}</ul></div>
+                  )}
+                  <div className="ki-aktiounen">
+                    <button type="button" className="btn-gen" onClick={kiEntworfIwwerhuelen}>✅ Iwwerhuelen</button>
+                    <button type="button" className="btn-gen" onClick={() => setKiEntworf(null)}>Verwerfen</button>
+                  </div>
+                </div>
+              )}
+              <textarea className="textarea gruppen-kommentar" rows={kommentar.length > 300 ? 12 : 4} placeholder="Zusätzlicher freier Kommentar (optional)…" value={kommentar} onChange={(e) => setKommentar(e.target.value)} />
             </section>
 
             <section className="card notice-card-validierung">
@@ -1429,10 +1513,14 @@ body { margin: 0; font-family: -apple-system, "Segoe UI", Inter, Arial, sans-ser
 .gespreich-rei label { display: inline-flex; align-items: center; gap: 6px; }
 .gespreich-rei .input[type=date] { width: auto; }
 .gruppen-kommentar { margin-top: 10px; font-size: 12.5px; }
-.kommentar-gen-row { margin-top: 12px; }
+.kommentar-gen-row { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .btn-gen.btn-sichtbar { color: #fff; background: #4576B5; border-color: #4576B5; }
 .btn-gen { font-size: 11.5px; font-weight: 700; color: #00A94F; background: #eef3ef; border: 1px solid #c9d5cd; padding: 6px 12px; border-radius: 7px; cursor: pointer; }
 .btn-gen:hover { background: #e3ece5; }
+.btn-gen:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-ki { color: #294f3c; background: #fbf3e2; border-color: #f0d29a; }
+.ki-entworf { margin-top: 12px; padding: 12px 16px; border: 1px solid #f0d29a; border-radius: 10px; background: #fdf9ef; font-size: 13px; }
+.ki-entworf ul { margin: 4px 0 0; padding-left: 18px; }
 .summary-card { background: #eef3ef; }
 .total-row { font-size: 13.5px; font-weight: 700; color: #294f3c; }
 .note-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
