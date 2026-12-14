@@ -916,13 +916,15 @@ function App() {
     return map;
   }, [kategorien]);
 
+  // Gesamtnote pro Trimester/Semester: ganz Zuel, ab ,51 erop, soss erof (Guy, 14.12.2026). Och am PPREN.gs.
+  const rundeNote = (x) => Math.floor(x + 0.49 + 1e-9);
   const kategorienSumme = kategorien.reduce((s, k) => s + (parseFloat(k.punkte) || 0), 0);
   const kategorienMax = kategorien.reduce((s, k) => s + k.max, 0);
   const wbMax = wbAuto.max;
   const gesamt = kategorienSumme + (parseFloat(wbPunkte) || 0);
   const gesamtMax = kategorienMax + wbMax;
   const offizielleSkala = def ? (def.offizielleSkala - def.wochenberichte.max) + wbMax : gesamtMax;
-  const note = offizielleSkala > 0 ? Math.round((gesamt * 60 / offizielleSkala) * 10) / 10 : null;
+  const note = offizielleSkala > 0 ? rundeNote(gesamt * 60 / offizielleSkala) : null;
   const abweichung = gesamtMax !== offizielleSkala;
 
   const canSubmit = schuelerId && periode && kategorien.every((k) => k.punkte !== "") && wbPunkte !== "";
